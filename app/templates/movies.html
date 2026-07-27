@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Movies</title>
+    <link rel="stylesheet" href="/static/movies.css">
+</head>
+<body>
+    <h1>My Movies</h1>
+    <form method="get" class="search-form">
+      <input type="text" name="q" placeholder="Search movies..." value="{{ q or '' }}">
+      <button type="submit">Search</button>
+    </form>
+    <ul class="movie-grid">
+        {% for movie in movies %}
+        <li class="movie-card">
+            <p class="movie-title">{{ movie }}</p>
+            <video controls src="/movies/stream/{{ movie }}"></video>
+        </li>
+        {% endfor %}
+    </ul>
+</body>
+</html>
