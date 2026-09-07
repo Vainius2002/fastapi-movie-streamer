@@ -1,25 +1,37 @@
 from fastapi import Request, HTTPException
-from app.services.auth import decode_token
-from app.db import sessionLocal
+from fastapi.responses import RedirectResponse
+
+from app.db import SessionLocal
 from sqlalchemy import select
-from app.models import User
-import jwt
+from app.models.sessions import Sessions
+from app.models.users import User
+from app.config import AUTH_SERVICE_URL, APP_URL
+from datetime import datetime
 
 
-def get_current_user(request: Request):
-    token = request.cookies.get("access_token")
-    if not token:
-        raise HTTPException(status_code=401, detail="Not logged in")
 
-    try:
-        user_id = decode_token(token)
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=401, detail="Token expired")
-    except jwt.InvalidTokenError:
-        raise HTTPException(status_code=401, detail="Token invalid")
+LOGIN_REDIRECT = {"Location": f"{AUTH_SERVICE_URL}/authorize?redirect_uri={APP_URL}/callback"}
 
-    with sessionLocal() as session:
-        user = session.scalar(select(User).where(User.id == user_id))
+def get_current_user(request : Request):
+    cookies = request.cookies.get("session_id")
+
+    if not cookies:
+        raise HTTPException(status_code=307, headers=LOGIN_REDIRECT)
+
+    with SessionLocal() as session:
+        session_id = session.scalar(select(Sessions).where(Sessions.session_id == cookies))
+
+        if not session_id:
+            raise HTTPException(status_code=307, headers=LOGIN_REDIRECT)
+
+        if session_id.expires_at < datetime.utcnow():
+            raise HTTPException(status_code=307, headers=LOGIN_REDIRECT)
+
+
+
+        user = session.scalar(select(User).where(User.id == session_id.user_id))
+
         if not user:
-            raise HTTPException(status_code=401, detail="User not found")
+            raise HTTPException(status_code=307, headers=LOGIN_REDIRECT)
+
         return user

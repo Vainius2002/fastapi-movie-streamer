@@ -7,11 +7,20 @@ A small FastAPI app that lets you watch movies stored on a PC dir from any devic
 - Lists movies from a folder on disk, with a basic search box
 - Streams video with real range-request support, so seeking actually works instead of the browser downloading the whole file first
 - Everything under `/movies` is login-gated — no valid session, no access
-- Passwords are hashed with bcrypt, sessions are signed JWTs stored in an httponly cookie
 
 ## Stack
 
-FastAPI, SQLAlchemy + SQLite, Jinja2 for server-rendered pages (no frontend framework — kept deliberately simple so an old console browser can still render it), passlib/bcrypt for password hashing, PyJWT for the session tokens.
+FastAPI, SQLAlchemy + SQLite, Jinja2 for server-rendered pages (no frontend framework — kept deliberately simple so an old console browser can still render it).
+
+## Authentication
+
+This app has no login of its own. It delegates that to a separate service, [`auth`](https://github.com/Vainius2002/local-auth):
+
+1. An unauthenticated request to `/movies` redirects to `auth`'s `/authorize`.
+2. After logging in there, `auth` redirects back to this app's `/callback` with a one-time code.
+3. `/callback` exchanges that code with `auth`'s `/token` endpoint for the user's identity, creates a local user record if needed, opens a session, and sets a cookie.
+
+Both services need to be running for login to work.
 
 ## Running it
 
@@ -24,43 +33,33 @@ pip install -r requirements.txt
 Copy `.env.example` to `.env` and fill in real values:
 
 ```
-JWT_SECRET=some-long-random-string
 DATABASE_URL=sqlite:////absolute/path/to/instance/movies.db
 TEMPLATES_DIR=/absolute/path/to/app/templates
 STATIC_DIR=/absolute/path/to/app/static
 MOVIES_DIR=/absolute/path/to/your/movies/folder
+AUTH_SERVICE_URL=https://127.0.0.1:6969
+APP_URL=https://127.0.0.1:4200
+```
+
+Run migrations:
+
+```bash
+alembic upgrade head
+```
+
+Generate a self-signed cert if you don't already have one:
+
+```bash
+openssl req -x509 -newkey rsa:4096 -keyout key.pem -out cert.pem -days 365 -nodes
 ```
 
 Then:
 
 ```bash
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+uvicorn app.main:app --host 0.0.0.0 --port 4200 --ssl-keyfile=key.pem --ssl-certfile=cert.pem
 ```
 
-## Heads up: there's no signup page
-
-Every route under `/movies` requires a logged-in user, but there's no self-registration endpoint anywhere in this project — the account I use locally was created by hand and isn't part of the repo. On a fresh clone, the `users` table is empty, so login will just fail for everyone. Two options:
-
-**Create a user yourself** — open a Python shell in the project root:
-```python
-from app.db import sessionLocal
-from app.models.register import User
-from app.services.auth import hash_password
-
-db = sessionLocal()
-db.add(User(username="yourname", password=hash_password("yourpassword")))
-db.commit()
-```
-
-**Or skip auth entirely for local testing** — in `app/routes/movies.py`, change:
-```python
-router = APIRouter(dependencies=[Depends(get_current_user)])
-```
-to:
-```python
-router = APIRouter()
-```
-That drops the login requirement completely. Fine for poking around locally, not something to leave on if this is ever reachable outside your own machine.
+Browsers will flag the self-signed certificate as untrusted; that's expected for local use.
 
 ## Known limitations
 

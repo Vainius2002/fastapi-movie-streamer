@@ -3,7 +3,6 @@ uvicorn
 jinja2
 python-dotenv
 sqlalchemy
-passlib
-pyjwt
-bcrypt<4.1
 python-multipart
+alembic
+httpx
